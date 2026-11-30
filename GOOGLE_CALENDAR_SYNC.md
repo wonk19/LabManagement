@@ -1,0 +1,47 @@
+# Google Calendar 자동 동기화
+
+작성: 2026-11-30. 대상 계정: wonk19@gmail.com (사용자 지정).
+상태: 코드·Google 프로젝트 저장 및 모의 검증 완료. GitHub 배포 승인과 최초 Google 승인·setup 실행 대기. 실제 자동 동기화는 아직 활성화되지 않음.
+
+## 실행 원본
+
+- google-calendar-sync.gs → Google Apps Script의 Code.gs.
+- appsscript.json → Calendar v3 서비스와 최소 OAuth 범위.
+- google-calendar-sync.test.cjs → 모의 검증: node google-calendar-sync.test.cjs.
+- index.html → Firebase labManagement/googleSync 상태를 구독. 서버 모드에서는 브라우저 직접 전송을 중지해 중복 방지.
+- Google 프로젝트: https://script.google.com/home/projects/1_9KEflH8bWq_pCvD_3-DHMq_RGIttPL_V02NvII5xVKh79Pf7_A4Jjet/edit
+
+## 최초 활성화 순서
+
+1. 검증된 파일을 GitHub에 배포하고 업무캘린더의 기존 탭을 새로고침한다. 오래된 브라우저 직접 전송 코드와 서버를 동시에 실행하지 않는다.
+2. Google 프로젝트에서 wonk19@gmail.com으로 setup을 실행하고 최초 권한을 승인한다.
+3. setup 완료, syncCalendar 1분 트리거 1개, Firebase googleSync.checkedAt 및 phase=ready를 확인한다.
+4. 다음 실제 신규/수정 일정에서 Google 반영을 확인한다. 임의 시험 일정을 실계정에 만들지 않는다.
+
+setup은 기존 일정의 기준 목록을 저장한다. 기존 일정 전체를 소급 전송하지 않으며 이후 새 일정 및 변경을 반영한다. setup 재실행은 기존 목록·트리거를 중복 생성하지 않는다.
+
+## 동작
+
+- Google Apps Script 설치형 트리거가 매분 실행한다. PC/브라우저가 꺼져 있어도 실행되며 권한은 최초 승인한 사용자 계정 기준이다.
+- 기존 Google ID가 있으면 수정만 한다. 신규 일정은 대시보드 ID로 만든 고정 Google ID를 사용해 생성 결과 불명확 시 재시도 중복을 방지한다.
+- OAuth 토큰은 브라우저/Firebase에 저장하지 않는다. 변경 해시와 Google ID는 Script Properties에 보존한다.
+- 대시보드 원본은 읽기만 한다. 상태는 별도 googleSync 노드에 기록해 동시 편집 덮어쓰기를 피한다.
+- 회차당 최대 20건, 일정 처리 45초 한도. 나머지는 다음 회차에서 처리한다.
+- 브라우저는 마지막 확인이 5분 이상 오래됐거나 오류일 때 Check sync를 표시한다.
+
+## 범위와 복구
+
+- 신규 등록·수정의 단방향 동기화. 기존 미동기화 항목의 일괄 보충은 별도 확인 대상.
+- 자동 삭제 전파는 포함하지 않는다. 자동 모드에서는 Google 일정 삭제를 별도로 해야 하며 화면에 안내한다.
+- 종료 시각이 없으면 기존 앱과 같은 1시간 기본 길이를 적용한다. 자정 경계는 다음 날짜로 계산한다.
+- pauseSync로 중지, setup으로 기존 상태를 유지하며 재개한다.
+- 승인 철회·계정 정책·할당량·서비스 장애 시 재승인 또는 점검이 필요할 수 있어 수개월 무중단을 보장하지 않는다.
+
+## 검증 및 승인 대기
+
+모의 검증 통과: 기준 목록, 신규 생성, 무변경 재실행, 기존 ID 수정, 생성 후 네트워크 실패 재시도, API 오류와 복구, 빈 목록 보존, 자정 경계, 잘못된 날짜/시각, 중지, 종일 일정. 페이지 JS 구문 검사와 git diff --check 통과.
+2026-11-30 자동 승인 검토가 원격 main 커밋·푸시를 명시적 배포 승인 부재로 거절했다. 해당 명령은 실행되지 않았다. 자동 삭제 전파 추가도 별도로 거절되어 반영하지 않았다.
+
+공식 근거:
+- https://developers.google.com/apps-script/guides/triggers/installable
+- https://developers.google.com/apps-script/guides/services/authorization

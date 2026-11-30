@@ -610,6 +610,8 @@
       var gcalAccessToken = "";
       var gcalTokenExpiresAt = 0;
       var gcalReady = false;
+      var serverGcal = null;
+      var serverGcalLoaded = false;
 
       function uid() {
         return "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
@@ -794,6 +796,12 @@
         try {
           if (!firebase.apps.length) firebase.initializeApp(cfg);
           dbRef = firebase.database().ref(DB_PATH);
+          firebase.database().ref('labManagement/googleSync').on('value', function (snap) {
+            serverGcal = snap.val();
+            serverGcalLoaded = true;
+            updateGcalButton();
+          }, function () { serverGcalLoaded = false; updateGcalButton(); });
+          setInterval(updateGcalButton, 60000);
           cloudEnabled = true;
           setSync("saving", "Connecting...");
           dbRef.on("value", function (snap) {
@@ -866,6 +874,8 @@
         return !!gcalConfig().clientId;
       }
 
+      function serverGcalEnabled() { return !!(serverGcal && serverGcal.enabled); }
+
       function gcalConnected() {
         return !!(gcalAccessToken && Date.now() < gcalTokenExpiresAt - 15000);
       }
@@ -918,6 +928,20 @@
       function updateGcalButton() {
         var btn = document.getElementById("btn-gcal");
         if (!btn) return;
+        if (!serverGcalLoaded && cloudEnabled) {
+          btn.disabled = true;
+          btn.textContent = 'Google Calendar: Checking...';
+          return;
+        }
+        if (serverGcalEnabled()) {
+          var fresh = Date.now() - Date.parse(serverGcal.checkedAt || '') < 5 * 60000;
+          var healthy = fresh && serverGcal.phase === 'ready';
+          btn.disabled = false;
+          btn.classList.toggle('on', healthy);
+          btn.textContent = healthy ? 'Google Calendar: Auto' : 'Google Calendar: Check sync';
+          btn.title = healthy ? 'Automatic sync about every minute; no browser sign-in needed' : 'Automatic sync needs attention. Check Apps Script executions.';
+          return;
+        }
         if (!gcalConfigured()) {
           btn.disabled = true;
           btn.classList.remove("on");
@@ -1065,7 +1089,7 @@
       }
 
       function syncEventToGoogle(ev) {
-        if (!gcalConfigured() || !gcalConnected()) return Promise.resolve(null);
+        if (serverGcalEnabled() || !serverGcalLoaded || !gcalConfigured() || !gcalConnected()) return Promise.resolve(null);
         if (!ev) return Promise.resolve(null);
         var body = buildGcalBody(ev);
         var req;
@@ -1088,7 +1112,7 @@
       }
 
       function deleteEventFromGoogle(ev) {
-        if (!gcalConfigured() || !gcalConnected()) return Promise.resolve(null);
+        if (serverGcalEnabled() || !serverGcalLoaded || !gcalConfigured() || !gcalConnected()) return Promise.resolve(null);
         if (!ev || !ev.gcalEventId) return Promise.resolve(null);
         return gcalFetch(
           "calendars/primary/events/" + encodeURIComponent(ev.gcalEventId),
@@ -1263,6 +1287,11 @@
           openModal({ date: toISODate(new Date()) });
         });
         document.getElementById("btn-gcal").addEventListener("click", function () {
+          if (serverGcalEnabled()) {
+            var fresh = Date.now() - Date.parse(serverGcal.checkedAt || '') < 5 * 60000;
+            flashStatus('cal-status', fresh && serverGcal.phase === 'ready' ? 'Automatic sync enabled; no sign-in needed' : 'Automatic sync needs attention', 5000);
+            return;
+          }
           if (!gcalConfigured()) {
             flashStatus("cal-status", "Missing Google clientId");
             return;
@@ -1355,7 +1384,9 @@
           queueSave("cal-status");
           closeModal();
           renderCalendar();
-          if (gcalConnected()) {
+          if (serverGcalEnabled()) {
+            flashStatus('cal-status', cloudEnabled ? 'Saving; Google auto-sync follows in about a minute' : 'Saved locally; reconnect to sync', 5000);
+          } else if (serverGcalLoaded && gcalConnected()) {
             syncEventToGoogle(savedEv).then(function () {
               renderCalendar();
             });
@@ -1370,6 +1401,7 @@
           closeModal();
           renderCalendar();
           if (removing) deleteEventFromGoogle(removing);
+          if (serverGcalEnabled()) flashStatus('cal-status', 'Removed from dashboard. Remove from Google Calendar separately.', 8000);
         });
 
         document.querySelectorAll("[data-add-row]").forEach(function (btn) {
