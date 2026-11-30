@@ -1,7 +1,7 @@
 # Google Calendar 자동 동기화
 
 작성: 2026-11-30. 대상 계정: wonk19@gmail.com (사용자 지정).
-상태: 코드·Google 프로젝트 저장 및 모의 검증 완료. GitHub 배포 승인과 최초 Google 승인·setup 실행 대기. 실제 자동 동기화는 아직 활성화되지 않음.
+상태: 2026-11-30 배포·사용자 최초 승인·setup 완료. syncCalendar 시간 기반 실행 Completed(19:19:22 KST, 2.102초), Firebase ready·failed=0 확인. 신규/수정 실물 반영은 다음 실제 일정에서 확인한다.
 
 ## 실행 원본
 
