@@ -12,7 +12,9 @@ function setup() {
   try {
     if (!p.getProperty('calendar')) {
       const events = readEvents();
-      events.forEach(e => p.setProperty(key(e.id), JSON.stringify({hash: fingerprint(e), googleId: e.gcalEventId || '', baseline: true})));
+      const baseline = {};
+      events.forEach(e => { baseline[key(e.id)] = JSON.stringify({hash: fingerprint(e), googleId: e.gcalEventId || '', baseline: true}); });
+      p.setProperties(baseline);
       p.setProperty('calendar', primary.id);
     }
     if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'syncCalendar')) {
@@ -32,7 +34,6 @@ function readEvents() {
   rows.forEach(e => {
     if (!e || typeof e.id !== 'string' || !e.id || seen.has(e.id)) throw new Error('Missing or duplicate event ID');
     seen.add(e.id);
-    bodyFor(e);
   });
   return rows;
 }
@@ -41,7 +42,10 @@ function hash(s) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
     .map(b => ('0' + ((b + 256) % 256).toString(16)).slice(-2)).join('');
 }
-function fingerprint(e) { return hash(JSON.stringify(bodyFor(e))); }
+function fingerprint(e) {
+  // Baseline even legacy rows with invalid time ranges; validate only when sending a change.
+  return hash(JSON.stringify([String(e.id), String(e.title || ''), String(e.date || ''), String(e.time || ''), String(e.endTime || '')]));
+}
 function validDate(d) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return false;
   const dt = new Date(d + 'T00:00:00Z');
@@ -103,9 +107,10 @@ function syncCalendar() {
     const calendar = p.getProperty('calendar');
     if (calendar !== SYNC.owner) throw new Error('Run setup first');
     const events = readEvents(), started = Date.now();
+    const saved = p.getProperties();
     let changed = 0, failed = 0, pending = 0;
     for (const e of events) {
-      const previous = JSON.parse(p.getProperty(key(e.id)) || '{}');
+      const previous = JSON.parse(saved[key(e.id)] || '{}');
       const digest = fingerprint(e);
       if (previous.hash === digest) continue;
       if (Date.now() - started > 45000 || changed + failed >= 20) { pending++; continue; }

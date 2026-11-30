@@ -45,3 +45,7 @@ setup은 기존 일정의 기준 목록을 저장한다. 기존 일정 전체를
 공식 근거:
 - https://developers.google.com/apps-script/guides/triggers/installable
 - https://developers.google.com/apps-script/guides/services/authorization
+## 2026-11-30 초기화 오류 수정
+
+실제 setup 실행에서 기존 일정의 시작·종료 시각이 같은 항목 때문에 전체 초기화가 실패했다. 기준 목록의 해시는 입력 필드로 계산하고, Google 전송 유효성 검사는 변경된 개별 항목 내부에서 수행하도록 분리했다. 원본 일정은 수정하지 않는다. 기존 예외 일정의 초기화, 오류 일정 뒤 정상 일정의 처리와 오류 수정 후 재시도를 회귀 검증했다. 초기 기준 저장과 매회 상태 조회도 PropertiesService 일괄 호출로 변경했다.
+Google Apps Script에 수정본을 적용했고 setup은 19:19:13 KST Execution completed로 확인했다. 최초 권한 승인은 사용자 수행 완료. 시간 트리거 후속 실행 상태는 아래 운영 기록에서 확인한다.
