@@ -49,3 +49,8 @@ setup은 기존 일정의 기준 목록을 저장한다. 기존 일정 전체를
 
 실제 setup 실행에서 기존 일정의 시작·종료 시각이 같은 항목 때문에 전체 초기화가 실패했다. 기준 목록의 해시는 입력 필드로 계산하고, Google 전송 유효성 검사는 변경된 개별 항목 내부에서 수행하도록 분리했다. 원본 일정은 수정하지 않는다. 기존 예외 일정의 초기화, 오류 일정 뒤 정상 일정의 처리와 오류 수정 후 재시도를 회귀 검증했다. 초기 기준 저장과 매회 상태 조회도 PropertiesService 일괄 호출로 변경했다.
 Google Apps Script에 수정본을 적용했고 setup은 19:19:13 KST Execution completed로 확인했다. 최초 권한 승인은 사용자 수행 완료. 시간 트리거 후속 실행 상태는 아래 운영 기록에서 확인한다.
+## 2026-12-01 종일·시간 지정 전환 오류 수정
+
+실행 로그에서 id_mx38vsv4_adfbh8의 calendar.events.patch가 Invalid start time으로 반복 실패했다. Google의 기존 종일 일정에 시간 지정 PATCH를 보낼 때 기존 date 필드가 남는 결함이었다. bodyFor는 시간 지정에서 date:null, 종일에서 dateTime:null/timeZone:null을 명시하여 반대 형식을 제거한다. 원본 일정과 Google ID는 유지한다.
+중첩 PATCH 병합을 모사하도록 테스트를 강화하고 종일→시간 지정→종일 회귀 시험 및 기존 시험을 통과했다. Apps Script Code.gs에도 적용했다. 08:26:43 KST 실행 completed, Firebase changed=1/failed=0/pending=0/ready, 실제 Google 화면에서 해당 일정 07:25~08:25 표시를 확인했다. 종료 미입력의 기존 1시간 기본값을 유지한다.
+근거: https://developers.google.com/workspace/calendar/api/v3/reference/events 및 실제 Apps Script 실행 로그/Google Calendar 화면. 다음 자동 실행 결과는 운영 기록 참조.

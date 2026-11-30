@@ -57,7 +57,8 @@ function bodyFor(e) {
   const body = {summary: String(e.title), description: 'Synced from Lab Management dashboard',
     extendedProperties: {private: {labManagementId: String(e.id)}}};
   if (!e.time) {
-    body.start = {date: e.date}; body.end = {date: nextDate(e.date)};
+    body.start = {date: e.date, dateTime: null, timeZone: null};
+    body.end = {date: nextDate(e.date), dateTime: null, timeZone: null};
   } else {
     const re = /^([01]\d|2[0-3]):[0-5]\d$/;
     if (!re.test(e.time) || (e.endTime && !re.test(e.endTime))) throw new Error('Invalid event time');
@@ -68,8 +69,8 @@ function bodyFor(e) {
       if (minutes >= 1440) endDate = nextDate(e.date);
       end = String(Math.floor(minutes / 60) % 24).padStart(2,'0') + ':' + String(minutes % 60).padStart(2,'0');
     }
-    body.start = {dateTime: e.date + 'T' + e.time + ':00', timeZone: SYNC.zone};
-    body.end = {dateTime: endDate + 'T' + end + ':00', timeZone: SYNC.zone};
+    body.start = {date: null, dateTime: e.date + 'T' + e.time + ':00', timeZone: SYNC.zone};
+    body.end = {date: null, dateTime: endDate + 'T' + end + ':00', timeZone: SYNC.zone};
   }
   return body;
 }
