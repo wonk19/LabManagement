@@ -658,7 +658,18 @@
       function parseDeadline(value, year) {
         var original = String(value == null ? '' : value).trim();
         var text = original.replace(/\((?:[월화수목금토일](?:요일)?|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\)/gi, '').trim();
-        var m = /^(?:(\d{4})\s*[-/.년]\s*)?(\d{1,2})\s*[-/.월]\s*(\d{1,2})(?:\s*일|\.)?(?=$|\s|T)(.*)$/.exec(text);
+        if (text === '바로') return {text:original, order:-Infinity};
+        // Ranges retain their annotation and sort by their first day.
+        var range = /^(?:(\d{4})(?:\s*[-/.년]\s*|\s+))?(\d{1,2})\s*[-/.월]\s*(\d{1,2})\s*일?\s*[-~–—]\s*(?:(\d{4})\s*[-/.년]\s*)?(?:(\d{1,2})\s*[-/.월]\s*)?(\d{1,2})\s*일?\s*(\([^)]*\))?$/.exec(text);
+        if (range) {
+          var rangeYear = Number(range[1] || year || new Date().getFullYear());
+          var start = parseDeadline(rangeYear+'-'+range[2]+'-'+range[3], rangeYear);
+          var end = parseDeadline((range[4] || rangeYear)+'-'+(range[5] || range[2])+'-'+range[6], rangeYear);
+          if (!Number.isFinite(start.order) || !Number.isFinite(end.order) || end.order < start.order)
+            return {text:original, order:Infinity};
+          return {text:start.text+' ~ '+end.text+(range[7]?' '+range[7]:''), order:start.order};
+        }
+        var m = /^(?:(\d{4})(?:\s*[-/.년]\s*|\s+))?(\d{1,2})\s*[-/.월]\s*(\d{1,2})(?:\s*일|\.)?(?=$|\s|T)(.*)$/.exec(text);
         if (!m && /^\d{8}$/.test(text)) m = [text,text.slice(0,4),text.slice(4,6),text.slice(6,8),''];
         if (!m) return {text:original, order:Infinity};
         var y=Number(m[1] || year || new Date().getFullYear()), mo=Number(m[2]), d=Number(m[3]);
