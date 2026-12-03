@@ -482,7 +482,7 @@
         <div class="panel-head">
           <div>
             <h2>Research Deadlines</h2>
-            <p class="panel-sub">Project / task / due date / student</p>
+            <p class="panel-sub">Project / task / due date / student · Date ascending · YYYY-MM-DD HH:mm</p>
           </div>
           <div class="toolbar">
             <button type="button" class="ghost" data-add-row="research">Add row</button>
@@ -509,7 +509,7 @@
         <div class="panel-head">
           <div>
             <h2>Admin / Event Deadlines</h2>
-            <p class="panel-sub">Item / task / due date / owner</p>
+            <p class="panel-sub">Item / task / due date / owner · Date ascending · YYYY-MM-DD HH:mm</p>
           </div>
           <div class="toolbar">
             <button type="button" class="ghost" data-add-row="admin">Add row</button>
@@ -654,6 +654,36 @@
         return rows;
       }
 
+      // Deadline helpers: preserve unrecognized notes; never guess a missing time.
+      function parseDeadline(value, year) {
+        var original = String(value == null ? '' : value).trim();
+        var text = original.replace(/\((?:[월화수목금토일](?:요일)?|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\)/gi, '').trim();
+        var m = /^(?:(\d{4})\s*[-/.년]\s*)?(\d{1,2})\s*[-/.월]\s*(\d{1,2})(?:\s*일|\.)?(?=$|\s|T)(.*)$/.exec(text);
+        if (!m && /^\d{8}$/.test(text)) m = [text,text.slice(0,4),text.slice(4,6),text.slice(6,8),''];
+        if (!m) return {text:original, order:Infinity};
+        var y=Number(m[1] || year || new Date().getFullYear()), mo=Number(m[2]), d=Number(m[3]);
+        var date=new Date(Date.UTC(y,mo-1,d));
+        if(date.getUTCFullYear()!==y || date.getUTCMonth()!==mo-1 || date.getUTCDate()!==d) return {text:original,order:Infinity};
+        var pad=function(n){return String(n).padStart(2,'0');};
+        var base=y+'-'+pad(mo)+'-'+pad(d), rest=m[4].trim().replace(/^T/,'').trim();
+        var order=date.getTime();
+        if(!rest)return {text:base,order:order};
+        var t=/^(?:(오전|오후|am|pm)\s*)?(\d{1,2})(?:(?::\s*(\d{1,2}))|(?:\s*시(?:\s*(\d{1,2})\s*분)?))?\s*(am|pm)?$/i.exec(rest);
+        if(!t)return {text:base+' '+rest,order:order};
+        var h=Number(t[2]),min=Number(t[3]||t[4]||0),period=(t[1]||t[5]||'').toLowerCase();
+        if(min>59 || (period ? h<1||h>12 : h>23))return {text:original,order:Infinity};
+        if(period){h=h%12;if(period==='오후'||period==='pm')h+=12;}
+        return {text:base+' '+pad(h)+':'+pad(min),order:order+(h*60+min)*60000};
+      }
+      function normalizeDeadlines(rows) {
+        return rows.map(function(row,index){
+          var r=Object.assign({},row), parsed=parseDeadline(r.c2);
+          r.c2=parsed.text;
+          return {row:r,order:parsed.order,index:index,blank:![r.c0,r.c1,r.c2,r.c3].some(function(v){return String(v||'').trim();})};
+        }).sort(function(a,b){return Number(a.blank)-Number(b.blank) || (a.order===b.order?0:a.order<b.order?-1:1) || a.index-b.index;})
+          .map(function(item){return item.row;});
+      }
+
       function normalizePayload(data) {
         data = data || {};
         return {
@@ -670,10 +700,10 @@
             };
           }) : [],
           research: Array.isArray(data.research) && data.research.length
-            ? data.research
+            ? normalizeDeadlines(data.research)
             : emptyRows(ROW_COUNT),
           admin: Array.isArray(data.admin) && data.admin.length
-            ? data.admin
+            ? normalizeDeadlines(data.admin)
             : emptyRows(ROW_COUNT)
         };
       }
@@ -681,8 +711,8 @@
       function payloadFromState() {
         return {
           events: state.events,
-          research: state.research,
-          admin: state.admin,
+          research: normalizeDeadlines(state.research),
+          admin: normalizeDeadlines(state.admin),
           updatedAt: Date.now()
         };
       }
@@ -832,8 +862,8 @@
             });
             var localJson = JSON.stringify({
               events: state.events,
-              research: state.research,
-              admin: state.admin
+              research: normalizeDeadlines(state.research),
+              admin: normalizeDeadlines(state.admin)
             });
             if (remoteJson === localJson) {
               lastWrittenJson = JSON.stringify(payloadFromState());
@@ -1228,7 +1258,7 @@
 
       function renderTable(kind) {
         var table = document.getElementById(kind + "-table");
-        var rows = state[kind];
+        var rows = state[kind] = normalizeDeadlines(state[kind]);
         var html = "";
         for (var i = 0; i < rows.length; i++) {
           var r = rows[i];
@@ -1416,6 +1446,16 @@
 
         ["research", "admin"].forEach(function (kind) {
           var table = document.getElementById(kind + "-table");
+          table.addEventListener("focusout", function () {
+            setTimeout(function () {
+              if (table.contains(document.activeElement)) return;
+              persistTable(kind);
+              renderTable(kind);
+            }, 0);
+          });
+          table.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" && e.target.isContentEditable) { e.preventDefault(); e.target.blur(); }
+          });
           table.addEventListener("input", function () {
             persistTable(kind);
           });
